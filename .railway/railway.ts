@@ -9,8 +9,8 @@ export default defineRailway(() => {
   const web = service("web", {
     source: github("aijcool/cross-border-erp", { branch: "main" }),
     build: {
-      builder: "NIXPACKS",
-      buildCommand: "npx prisma generate && npm run build",
+      builder: "DOCKERFILE",
+      dockerfilePath: "Dockerfile",
     },
     start: "npm run start -- --hostname 0.0.0.0",
     healthcheck: "/api/health",
