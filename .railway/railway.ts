@@ -8,7 +8,10 @@ export const partial = "web";
 export default defineRailway(() => {
   const web = service("web", {
     source: github("aijcool/cross-border-erp", { branch: "main" }),
-    build: "npx prisma generate && npm run build",
+    build: {
+      builder: "NIXPACKS",
+      buildCommand: "npx prisma generate && npm run build",
+    },
     start: "npm run start -- --hostname 0.0.0.0",
     healthcheck: "/api/health",
     healthcheckTimeout: 300,
