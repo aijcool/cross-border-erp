@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
-import { ArrowLeftRight, BadgeDollarSign, Boxes, Building2, CheckCircle2, ChevronLeft, ClipboardCheck, FileInput, Gauge, Languages, LogOut, Menu, PackageSearch, PanelLeftClose, ReceiptText, ShieldCheck, ShoppingCart, Truck, Users, UsersRound, X, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, BadgeDollarSign, Boxes, Building2, CheckCircle2, ChevronLeft, ClipboardCheck, FileInput, Gauge, GraduationCap, Languages, LogOut, Menu, PackageSearch, PanelLeftClose, ReceiptText, ShieldCheck, ShoppingCart, Truck, Users, UsersRound, X, type LucideIcon } from "lucide-react";
 import { useI18n } from "@/i18n/context";
 import type { MessageKey } from "@/i18n/zh";
 import { api, useApi } from "./api";
@@ -11,7 +11,7 @@ import { can, pageRoles, type TenantPage } from "./rbac";
 import type { Role, SessionUser } from "./types";
 import { ErrorState, IconButton, LoadingBlock } from "./ui";
 
-interface NavItem { page: TenantPage | "admin" | "admin-users"; label: MessageKey; icon: LucideIcon; group: MessageKey; roles: Role[] }
+interface NavItem { page: TenantPage | "admin" | "admin-users" | "admin-docs"; label: MessageKey; icon: LucideIcon; group: MessageKey; roles: Role[] }
 const allTenant: Role[] = ["TENANT_ADMIN", "SALES", "WAREHOUSE", "FINANCE", "MANAGER"];
 const navigation: NavItem[] = [
   { page: "dashboard", label: "navDashboard", icon: Gauge, group: "navOverview", roles: allTenant },
@@ -25,10 +25,12 @@ const navigation: NavItem[] = [
   { page: "exchange-rates", label: "navExchangeRates", icon: ArrowLeftRight, group: "navFinance", roles: pageRoles["exchange-rates"] },
   { page: "approvals", label: "navApprovals", icon: ClipboardCheck, group: "navFinance", roles: pageRoles.approvals },
   { page: "users", label: "navUsers", icon: ShieldCheck, group: "navSystem", roles: pageRoles.users },
+  { page: "docs", label: "navDocs", icon: GraduationCap, group: "navSystem", roles: allTenant },
 ];
 const adminNavigation: NavItem[] = [
   { page: "admin", label: "navTenants", icon: Building2, group: "navSystem", roles: ["SUPER_ADMIN"] },
   { page: "admin-users", label: "navUsers", icon: Users, group: "navSystem", roles: ["SUPER_ADMIN"] },
+  { page: "admin-docs", label: "navDocs", icon: GraduationCap, group: "navSystem", roles: ["SUPER_ADMIN"] },
 ];
 
 const SessionContext = createContext<SessionUser | null>(null);
@@ -53,7 +55,7 @@ export function AppShell({ children, platform = false }: { children: ReactNode; 
 
   const activePage = useMemo(() => {
     const segment = pathname.split("/").filter(Boolean)[1];
-    if (platform) return pathname.endsWith("/users") ? "admin-users" : "admin";
+    if (platform) return pathname.endsWith("/users") ? "admin-users" : pathname.endsWith("/docs") ? "admin-docs" : "admin";
     return segment as TenantPage;
   }, [pathname, platform]);
   const activeItem = [...navigation, ...adminNavigation].find((item) => item.page === activePage);
@@ -90,7 +92,7 @@ export function AppShell({ children, platform = false }: { children: ReactNode; 
         {Array.from(new Set(items.map((item) => item.group))).map((group) => <div className="nav-group" key={group}>
           <span className="nav-group-label">{t(group)}</span>
           {items.filter((item) => item.group === group).map((item) => {
-            const href = item.page === "admin" ? `/${locale}/admin` : item.page === "admin-users" ? `/${locale}/admin/users` : `/${locale}/${item.page}`;
+            const href = item.page === "admin" ? `/${locale}/admin` : item.page === "admin-users" ? `/${locale}/admin/users` : item.page === "admin-docs" ? `/${locale}/admin/docs` : `/${locale}/${item.page}`;
             const active = activePage === item.page;
             const Icon = item.icon;
             return <Link href={href} key={item.page} className={`nav-item ${active ? "active" : ""}`} title={collapsed ? t(item.label) : undefined}><Icon size={18} strokeWidth={1.8} /><span>{t(item.label)}</span>{active && <i />}</Link>;
