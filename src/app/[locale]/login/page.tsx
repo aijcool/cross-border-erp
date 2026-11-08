@@ -17,6 +17,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const showDemoAccounts = process.env.NEXT_PUBLIC_SHOW_DEMO_ACCOUNTS !== "false";
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -78,7 +79,7 @@ export default function LoginPage() {
           {error && <div className="form-error" role="alert">{error}</div>}
           <Button type="submit" loading={loading} className="login-submit">{loading ? t("signingIn") : t("login")}{!loading && <ArrowRight size={17} />}</Button>
         </form>
-        <div className="demo-section"><div className="demo-label"><span>{t("demoAccounts")}</span></div><div className="demo-buttons"><button onClick={() => fill("tenant")}><span className="demo-avatar">T</span><span><strong>{t("demoTenantAdmin")}</strong><small>admin@demo.com</small></span></button><button onClick={() => fill("platform")}><span className="demo-avatar indigo">P</span><span><strong>{t("demoPlatformAdmin")}</strong><small>admin@northstar.local</small></span></button></div><p className="demo-password">{t("demoPasswordHint")}</p></div>
+        {showDemoAccounts && <div className="demo-section"><div className="demo-label"><span>{t("demoAccounts")}</span></div><div className="demo-buttons"><button onClick={() => fill("tenant")}><span className="demo-avatar">T</span><span><strong>{t("demoTenantAdmin")}</strong><small>admin@demo.com</small></span></button><button onClick={() => fill("platform")}><span className="demo-avatar indigo">P</span><span><strong>{t("demoPlatformAdmin")}</strong><small>admin@northstar.local</small></span></button></div><p className="demo-password">{t("demoPasswordHint")}</p></div>}
       </div>
       <div className="login-copyright">© {new Date().getFullYear()} {t("brandEnglish")}</div>
     </section>
