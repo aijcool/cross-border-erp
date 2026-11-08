@@ -9,10 +9,10 @@ import { PageHeader, Panel } from "./ui";
 
 const chapters: Array<{ time: string; seconds: number; title: MessageKey }> = [
   { time: "00:00", seconds: 0, title: "docsChapterLogin" },
-  { time: "00:15", seconds: 15, title: "docsChapterMasterData" },
-  { time: "00:35", seconds: 35, title: "docsChapterOrderFlow" },
-  { time: "00:55", seconds: 55, title: "docsChapterCashShipment" },
-  { time: "01:15", seconds: 75, title: "docsChapterReportsAdmin" },
+  { time: "00:13", seconds: 13, title: "docsChapterMasterData" },
+  { time: "00:20", seconds: 20, title: "docsChapterOrderFlow" },
+  { time: "00:34", seconds: 34, title: "docsChapterCashShipment" },
+  { time: "01:00", seconds: 60, title: "docsChapterReportsAdmin" },
 ];
 const steps: Array<{ title: MessageKey; body: MessageKey }> = [
   { title: "docsStep1Title", body: "docsStep1Body" },
