@@ -1,0 +1,15 @@
+node_modules/
+.next/
+out/
+build/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
+coverage/
+.DS_Store
+prisma/migrations/dev.db*
+.playwright-cli/
+northstar-*.yaml
+/EPR需求.pdf

@@ -1,0 +1,402 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TenantStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum Role {
+  SUPER_ADMIN
+  TENANT_ADMIN
+  SALES
+  WAREHOUSE
+  FINANCE
+  MANAGER
+}
+
+enum DocumentStatus {
+  APPROVED
+  PARTIALLY_SHIPPED
+  SHIPPED
+}
+
+enum ReceiptStatus {
+  OPEN
+  PARTIALLY_ALLOCATED
+  FULLY_ALLOCATED
+}
+
+enum InventoryMovementType {
+  PURCHASE_IN
+  SHIPMENT_OUT
+}
+
+enum ApprovalDocumentType {
+  PURCHASE
+  SALES_ORDER
+  SHIPMENT
+}
+
+enum ApprovalStage {
+  SUPERVISOR
+  FINANCE
+  GENERAL_MANAGER
+}
+
+enum ApprovalStatus {
+  AUTO_APPROVED
+}
+
+enum DocumentKind {
+  PURCHASE
+  SALES_ORDER
+  RECEIPT
+  SHIPMENT
+}
+
+model Tenant {
+  id        String       @id @default(uuid()) @db.Uuid
+  name      String
+  slug      String       @unique
+  status    TenantStatus @default(ACTIVE)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  users            User[]
+  products         Product[]
+  customers        Customer[]
+  exchangeRates    ExchangeRate[]
+  purchases        Purchase[]
+  purchaseLines    PurchaseLine[]
+  salesOrders      SalesOrder[]
+  salesOrderLines  SalesOrderLine[]
+  receipts         Receipt[]
+  allocations      Allocation[]
+  shipments        Shipment[]
+  shipmentLines    ShipmentLine[]
+  inventoryEntries InventoryMovement[]
+  approvalLogs     ApprovalLog[]
+  sequences        DocumentSequence[]
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String?  @db.Uuid
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         Role
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, active])
+}
+
+model Product {
+  id                   String   @id @default(uuid()) @db.Uuid
+  tenantId             String   @db.Uuid
+  code                 String
+  name                 String
+  spec                 String
+  packaging            String
+  color                String
+  unit                 String
+  stockQuantity        Decimal  @default(0) @db.Decimal(20, 6)
+  movingAverageCostCny Decimal  @default(0) @db.Decimal(20, 6)
+  active               Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  tenant            Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  purchaseLines     PurchaseLine[]
+  salesOrderLines   SalesOrderLine[]
+  shipmentLines     ShipmentLine[]
+  inventoryEntries  InventoryMovement[]
+
+  @@unique([tenantId, code])
+  @@unique([tenantId, name, spec, packaging, color, unit])
+  @@index([tenantId, active])
+}
+
+model Customer {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @db.Uuid
+  name        String
+  contact     String
+  phone       String
+  address     String
+  country     String
+  creditLimit Decimal  @default(0) @db.Decimal(20, 2)
+  creditDays  Int      @default(0)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  salesOrders SalesOrder[]
+  receipts    Receipt[]
+
+  @@index([tenantId, name])
+  @@index([tenantId, active])
+}
+
+model ExchangeRate {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @db.Uuid
+  effectiveDate DateTime @db.Date
+  revision     Int
+  rateNgnToCny Decimal  @db.Decimal(20, 10)
+  createdAt    DateTime @default(now())
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  salesOrders SalesOrder[]
+  receipts    Receipt[]
+
+  @@unique([tenantId, effectiveDate, revision])
+  @@index([tenantId, effectiveDate, revision])
+}
+
+model DocumentSequence {
+  id        String       @id @default(uuid()) @db.Uuid
+  tenantId  String       @db.Uuid
+  kind      DocumentKind
+  year      Int
+  nextValue Int          @default(1)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, kind, year])
+}
+
+model Purchase {
+  id             String         @id @default(uuid()) @db.Uuid
+  tenantId       String         @db.Uuid
+  number         String
+  supplier       String
+  receiptDate    DateTime       @db.Date
+  status         DocumentStatus @default(APPROVED)
+  totalQuantity  Decimal        @db.Decimal(20, 6)
+  totalAmountCny Decimal        @db.Decimal(20, 2)
+  createdById    String         @db.Uuid
+  createdAt      DateTime       @default(now())
+
+  tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  lines  PurchaseLine[]
+
+  @@unique([tenantId, number])
+  @@index([tenantId, receiptDate])
+}
+
+model PurchaseLine {
+  id           String  @id @default(uuid()) @db.Uuid
+  tenantId     String  @db.Uuid
+  purchaseId   String  @db.Uuid
+  skuId        String  @db.Uuid
+  quantity     Decimal @db.Decimal(20, 6)
+  unitCostCny  Decimal @db.Decimal(20, 6)
+  lineTotalCny Decimal @db.Decimal(20, 2)
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  sku      Product  @relation(fields: [skuId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, purchaseId])
+  @@index([skuId])
+}
+
+model SalesOrder {
+  id                    String         @id @default(uuid()) @db.Uuid
+  tenantId              String         @db.Uuid
+  number                String
+  customerId            String         @db.Uuid
+  orderDate             DateTime       @db.Date
+  status                DocumentStatus @default(APPROVED)
+  exchangeRateId        String         @db.Uuid
+  orderRateNgnToCny     Decimal        @db.Decimal(20, 10)
+  totalAmountNgn        Decimal        @db.Decimal(20, 2)
+  allocatedAmountNgn    Decimal        @default(0) @db.Decimal(20, 2)
+  revenueCny            Decimal        @db.Decimal(20, 2)
+  estimatedCostCny      Decimal        @db.Decimal(20, 2)
+  estimatedProfitCny    Decimal        @db.Decimal(20, 2)
+  createdById           String         @db.Uuid
+  createdAt             DateTime       @default(now())
+
+  tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  customer     Customer         @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  exchangeRate ExchangeRate     @relation(fields: [exchangeRateId], references: [id], onDelete: Restrict)
+  lines        SalesOrderLine[]
+  allocations  Allocation[]
+  shipments    Shipment[]
+
+  @@unique([tenantId, number])
+  @@index([tenantId, customerId, orderDate])
+  @@index([tenantId, status])
+}
+
+model SalesOrderLine {
+  id                 String     @id @default(uuid()) @db.Uuid
+  tenantId           String     @db.Uuid
+  salesOrderId       String     @db.Uuid
+  skuId              String     @db.Uuid
+  quantity           Decimal    @db.Decimal(20, 6)
+  shippedQuantity    Decimal    @default(0) @db.Decimal(20, 6)
+  unitPriceNgn       Decimal    @db.Decimal(20, 2)
+  lineAmountNgn      Decimal    @db.Decimal(20, 2)
+  costSnapshotCny    Decimal    @db.Decimal(20, 6)
+  estimatedCostCny   Decimal    @db.Decimal(20, 2)
+  revenueCny         Decimal    @db.Decimal(20, 2)
+  estimatedProfitCny Decimal    @db.Decimal(20, 2)
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  salesOrder    SalesOrder     @relation(fields: [salesOrderId], references: [id], onDelete: Cascade)
+  sku           Product        @relation(fields: [skuId], references: [id], onDelete: Restrict)
+  shipmentLines ShipmentLine[]
+
+  @@index([tenantId, salesOrderId])
+  @@index([skuId])
+}
+
+model Receipt {
+  id                 String        @id @default(uuid()) @db.Uuid
+  tenantId           String        @db.Uuid
+  number             String
+  customerId         String        @db.Uuid
+  receiptDate        DateTime      @db.Date
+  exchangeRateId     String        @db.Uuid
+  receiptRateNgnToCny Decimal       @db.Decimal(20, 10)
+  amountNgn          Decimal       @db.Decimal(20, 2)
+  allocatedAmountNgn Decimal       @default(0) @db.Decimal(20, 2)
+  status             ReceiptStatus @default(OPEN)
+  createdById        String        @db.Uuid
+  createdAt          DateTime      @default(now())
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  customer     Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  exchangeRate ExchangeRate @relation(fields: [exchangeRateId], references: [id], onDelete: Restrict)
+  allocations  Allocation[]
+
+  @@unique([tenantId, number])
+  @@index([tenantId, customerId, receiptDate])
+  @@index([tenantId, status])
+}
+
+model Allocation {
+  id                    String   @id @default(uuid()) @db.Uuid
+  tenantId              String   @db.Uuid
+  receiptId             String   @db.Uuid
+  salesOrderId          String   @db.Uuid
+  amountNgn             Decimal  @db.Decimal(20, 2)
+  amountCnyAtReceipt    Decimal  @db.Decimal(20, 2)
+  amountCnyAtOrder      Decimal  @db.Decimal(20, 2)
+  exchangeGainLossCny   Decimal  @db.Decimal(20, 2)
+  createdAt             DateTime @default(now())
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  receipt    Receipt    @relation(fields: [receiptId], references: [id], onDelete: Restrict)
+  salesOrder SalesOrder @relation(fields: [salesOrderId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, receiptId])
+  @@index([tenantId, salesOrderId])
+}
+
+model Shipment {
+  id                 String         @id @default(uuid()) @db.Uuid
+  tenantId           String         @db.Uuid
+  number             String
+  salesOrderId       String         @db.Uuid
+  shipmentDate       DateTime       @db.Date
+  status             DocumentStatus @default(APPROVED)
+  manualOverride     Boolean        @default(false)
+  overrideReason     String?
+  customerName       String
+  customerContact    String
+  customerPhone      String
+  customerAddress    String
+  customerCountry    String
+  totalAmountNgn     Decimal        @db.Decimal(20, 2)
+  actualRevenueCny   Decimal        @db.Decimal(20, 2)
+  actualCostCny      Decimal        @db.Decimal(20, 2)
+  actualProfitCny    Decimal        @db.Decimal(20, 2)
+  createdById        String         @db.Uuid
+  createdAt          DateTime       @default(now())
+
+  tenant     Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  salesOrder SalesOrder     @relation(fields: [salesOrderId], references: [id], onDelete: Restrict)
+  lines      ShipmentLine[]
+
+  @@unique([tenantId, number])
+  @@index([tenantId, salesOrderId, shipmentDate])
+}
+
+model ShipmentLine {
+  id               String  @id @default(uuid()) @db.Uuid
+  tenantId         String  @db.Uuid
+  shipmentId       String  @db.Uuid
+  salesOrderLineId String  @db.Uuid
+  skuId            String  @db.Uuid
+  quantity         Decimal @db.Decimal(20, 6)
+  unitPriceNgn     Decimal @db.Decimal(20, 2)
+  amountNgn        Decimal @db.Decimal(20, 2)
+  unitCostCny      Decimal @db.Decimal(20, 6)
+  actualCostCny    Decimal @db.Decimal(20, 2)
+  actualRevenueCny Decimal @db.Decimal(20, 2)
+  actualProfitCny  Decimal @db.Decimal(20, 2)
+
+  tenant         Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  shipment       Shipment       @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  salesOrderLine SalesOrderLine @relation(fields: [salesOrderLineId], references: [id], onDelete: Restrict)
+  sku            Product        @relation(fields: [skuId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, shipmentId])
+  @@index([salesOrderLineId])
+  @@index([skuId])
+}
+
+model InventoryMovement {
+  id              String                @id @default(uuid()) @db.Uuid
+  tenantId        String                @db.Uuid
+  skuId           String                @db.Uuid
+  type            InventoryMovementType
+  quantity        Decimal               @db.Decimal(20, 6)
+  unitCostCny     Decimal               @db.Decimal(20, 6)
+  balanceQuantity Decimal               @db.Decimal(20, 6)
+  referenceType   ApprovalDocumentType
+  referenceId     String                @db.Uuid
+  occurredAt      DateTime              @default(now())
+  createdAt       DateTime              @default(now())
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  sku    Product @relation(fields: [skuId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, skuId, occurredAt])
+  @@index([tenantId, referenceType, referenceId])
+}
+
+model ApprovalLog {
+  id           String               @id @default(uuid()) @db.Uuid
+  tenantId     String               @db.Uuid
+  documentType ApprovalDocumentType
+  documentId   String               @db.Uuid
+  documentNo   String
+  stage        ApprovalStage
+  sequence     Int
+  status       ApprovalStatus       @default(AUTO_APPROVED)
+  actorRole    Role
+  createdAt    DateTime             @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([documentType, documentId, stage])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, documentType, documentId])
+}
