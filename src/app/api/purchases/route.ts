@@ -8,20 +8,26 @@ import { ApiError, errorResponse } from "@/lib/errors";
 import { dateSchema, positiveQuantity, trimmed } from "@/lib/validation";
 import { decimal, movingAverageCost, purchaseLineTotal } from "@/lib/finance";
 import { createAutoApprovals, nextDocumentNumber } from "@/lib/documents";
+import { requireActiveWarehouse } from "@/lib/warehouses";
 
 const createSchema = z.object({
+  warehouseId: z.string().uuid(),
   supplier: trimmed,
   receiptDate: dateSchema,
   lines: z.array(z.object({ skuId: z.string().uuid(), quantity: positiveQuantity, unitCostCny: positiveQuantity })).min(1).max(200),
 });
 const transactionOptions = { isolationLevel: Prisma.TransactionIsolationLevel.Serializable } as const;
+const include = {
+  warehouse: true,
+  lines: { include: { sku: { select: { id: true, code: true, name: true, unit: true } } } },
+} satisfies Prisma.PurchaseInclude;
 
 export async function GET(request: Request) {
   try {
     const auth = await requireTenant(Role.TENANT_ADMIN, Role.WAREHOUSE, Role.FINANCE, Role.MANAGER);
     return json(await prisma.purchase.findMany({
       where: { tenantId: auth.tenantId },
-      include: { lines: { include: { sku: { select: { id: true, code: true, name: true, unit: true } } } } },
+      include,
       orderBy: { createdAt: "desc" },
     }));
   } catch (error) {
@@ -38,6 +44,7 @@ export async function POST(request: Request) {
     }
 
     const purchase = await prisma.$transaction(async (tx) => {
+      await requireActiveWarehouse(tx, auth.tenantId, input.warehouseId);
       const products = await tx.product.findMany({
         where: { tenantId: auth.tenantId, id: { in: input.lines.map((line) => line.skuId) } },
       });
@@ -57,6 +64,7 @@ export async function POST(request: Request) {
       const created = await tx.purchase.create({
         data: {
           tenantId: auth.tenantId,
+          warehouseId: input.warehouseId,
           number,
           supplier: input.supplier,
           receiptDate: input.receiptDate,
@@ -70,8 +78,44 @@ export async function POST(request: Request) {
 
       for (const line of created.lines) {
         const product = productMap.get(line.skuId)!;
+        const warehouseStock = await tx.warehouseStock.findUnique({
+          where: {
+            tenantId_warehouseId_skuId: {
+              tenantId: auth.tenantId,
+              warehouseId: input.warehouseId,
+              skuId: product.id,
+            },
+          },
+        });
+        const newWarehouseStock = decimal(warehouseStock?.stockQuantity ?? 0).plus(line.quantity);
+        const newWarehouseCost = movingAverageCost(
+          warehouseStock?.stockQuantity ?? 0,
+          warehouseStock?.movingAverageCostCny ?? 0,
+          line.quantity,
+          line.unitCostCny,
+        );
         const newStock = decimal(product.stockQuantity).plus(line.quantity);
         const newCost = movingAverageCost(product.stockQuantity, product.movingAverageCostCny, line.quantity, line.unitCostCny);
+        await tx.warehouseStock.upsert({
+          where: {
+            tenantId_warehouseId_skuId: {
+              tenantId: auth.tenantId,
+              warehouseId: input.warehouseId,
+              skuId: product.id,
+            },
+          },
+          update: {
+            stockQuantity: newWarehouseStock.toFixed(6),
+            movingAverageCostCny: newWarehouseCost.toFixed(6),
+          },
+          create: {
+            tenantId: auth.tenantId,
+            warehouseId: input.warehouseId,
+            skuId: product.id,
+            stockQuantity: newWarehouseStock.toFixed(6),
+            movingAverageCostCny: newWarehouseCost.toFixed(6),
+          },
+        });
         await tx.product.update({
           where: { id: product.id, tenantId: auth.tenantId },
           data: { stockQuantity: newStock.toFixed(6), movingAverageCostCny: newCost.toFixed(6) },
@@ -79,11 +123,12 @@ export async function POST(request: Request) {
         await tx.inventoryMovement.create({
           data: {
             tenantId: auth.tenantId,
+            warehouseId: input.warehouseId,
             skuId: product.id,
             type: InventoryMovementType.PURCHASE_IN,
             quantity: line.quantity,
             unitCostCny: line.unitCostCny,
-            balanceQuantity: newStock.toFixed(6),
+            balanceQuantity: newWarehouseStock.toFixed(6),
             referenceType: ApprovalDocumentType.PURCHASE,
             referenceId: created.id,
             occurredAt: input.receiptDate,
@@ -91,10 +136,7 @@ export async function POST(request: Request) {
         });
       }
       await createAutoApprovals(tx, auth.tenantId, ApprovalDocumentType.PURCHASE, created.id, number);
-      return tx.purchase.findUniqueOrThrow({
-        where: { id: created.id },
-        include: { lines: { include: { sku: { select: { id: true, code: true, name: true, unit: true } } } } },
-      });
+      return tx.purchase.findUniqueOrThrow({ where: { id: created.id }, include });
     }, transactionOptions);
     return json(purchase, 201);
   } catch (error) {

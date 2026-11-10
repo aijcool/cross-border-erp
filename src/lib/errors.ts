@@ -27,6 +27,9 @@ const messages: Record<string, { zh: string; en: string }> = {
   OVERRIDE_FINANCE_ONLY: { zh: "仅财务可人工放行", en: "Only finance can manually override shipment limits" },
   INSUFFICIENT_STOCK: { zh: "库存不足", en: "Insufficient stock" },
   INACTIVE_RECORD: { zh: "SKU 或客户已停用", en: "The SKU or customer is inactive" },
+  INACTIVE_WAREHOUSE: { zh: "仓库已停用", en: "The warehouse is inactive" },
+  WAREHOUSE_HAS_STOCK: { zh: "仓库仍有非零库存，不能停用", en: "A warehouse with non-zero stock cannot be deactivated" },
+  LAST_ACTIVE_WAREHOUSE: { zh: "至少需要保留一个启用的仓库", en: "At least one active warehouse is required" },
   INTERNAL_ERROR: { zh: "服务器内部错误", en: "Internal server error" },
 };
 

@@ -84,6 +84,48 @@ model Tenant {
   inventoryEntries InventoryMovement[]
   approvalLogs     ApprovalLog[]
   sequences        DocumentSequence[]
+  warehouses       Warehouse[]
+  warehouseStocks  WarehouseStock[]
+}
+
+model Warehouse {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  code      String
+  name      String
+  address   String
+  country   String   @default("Nigeria")
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant           Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  warehouseStocks  WarehouseStock[]
+  purchases        Purchase[]
+  shipments        Shipment[]
+  inventoryEntries InventoryMovement[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, active])
+}
+
+model WarehouseStock {
+  id                   String   @id @default(uuid()) @db.Uuid
+  tenantId             String   @db.Uuid
+  warehouseId          String   @db.Uuid
+  skuId                String   @db.Uuid
+  stockQuantity        Decimal  @default(0) @db.Decimal(20, 6)
+  movingAverageCostCny Decimal  @default(0) @db.Decimal(20, 6)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  sku       Product   @relation(fields: [skuId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, warehouseId, skuId])
+  @@index([tenantId, skuId])
+  @@index([warehouseId])
 }
 
 model User {
@@ -117,11 +159,12 @@ model Product {
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
-  tenant            Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  purchaseLines     PurchaseLine[]
-  salesOrderLines   SalesOrderLine[]
-  shipmentLines     ShipmentLine[]
-  inventoryEntries  InventoryMovement[]
+  tenant           Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  purchaseLines    PurchaseLine[]
+  salesOrderLines  SalesOrderLine[]
+  shipmentLines    ShipmentLine[]
+  inventoryEntries InventoryMovement[]
+  warehouseStocks  WarehouseStock[]
 
   @@unique([tenantId, code])
   @@unique([tenantId, name, spec, packaging, color, unit])
@@ -151,12 +194,12 @@ model Customer {
 }
 
 model ExchangeRate {
-  id           String   @id @default(uuid()) @db.Uuid
-  tenantId     String   @db.Uuid
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @db.Uuid
   effectiveDate DateTime @db.Date
-  revision     Int
-  rateNgnToCny Decimal  @db.Decimal(20, 10)
-  createdAt    DateTime @default(now())
+  revision      Int
+  rateNgnToCny  Decimal  @db.Decimal(20, 10)
+  createdAt     DateTime @default(now())
 
   tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   salesOrders SalesOrder[]
@@ -181,6 +224,7 @@ model DocumentSequence {
 model Purchase {
   id             String         @id @default(uuid()) @db.Uuid
   tenantId       String         @db.Uuid
+  warehouseId    String         @db.Uuid
   number         String
   supplier       String
   receiptDate    DateTime       @db.Date
@@ -190,11 +234,13 @@ model Purchase {
   createdById    String         @db.Uuid
   createdAt      DateTime       @default(now())
 
-  tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  lines  PurchaseLine[]
+  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  warehouse Warehouse      @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  lines     PurchaseLine[]
 
   @@unique([tenantId, number])
   @@index([tenantId, receiptDate])
+  @@index([tenantId, warehouseId])
 }
 
 model PurchaseLine {
@@ -215,21 +261,21 @@ model PurchaseLine {
 }
 
 model SalesOrder {
-  id                    String         @id @default(uuid()) @db.Uuid
-  tenantId              String         @db.Uuid
-  number                String
-  customerId            String         @db.Uuid
-  orderDate             DateTime       @db.Date
-  status                DocumentStatus @default(APPROVED)
-  exchangeRateId        String         @db.Uuid
-  orderRateNgnToCny     Decimal        @db.Decimal(20, 10)
-  totalAmountNgn        Decimal        @db.Decimal(20, 2)
-  allocatedAmountNgn    Decimal        @default(0) @db.Decimal(20, 2)
-  revenueCny            Decimal        @db.Decimal(20, 2)
-  estimatedCostCny      Decimal        @db.Decimal(20, 2)
-  estimatedProfitCny    Decimal        @db.Decimal(20, 2)
-  createdById           String         @db.Uuid
-  createdAt             DateTime       @default(now())
+  id                 String         @id @default(uuid()) @db.Uuid
+  tenantId           String         @db.Uuid
+  number             String
+  customerId         String         @db.Uuid
+  orderDate          DateTime       @db.Date
+  status             DocumentStatus @default(APPROVED)
+  exchangeRateId     String         @db.Uuid
+  orderRateNgnToCny  Decimal        @db.Decimal(20, 10)
+  totalAmountNgn     Decimal        @db.Decimal(20, 2)
+  allocatedAmountNgn Decimal        @default(0) @db.Decimal(20, 2)
+  revenueCny         Decimal        @db.Decimal(20, 2)
+  estimatedCostCny   Decimal        @db.Decimal(20, 2)
+  estimatedProfitCny Decimal        @db.Decimal(20, 2)
+  createdById        String         @db.Uuid
+  createdAt          DateTime       @default(now())
 
   tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   customer     Customer         @relation(fields: [customerId], references: [id], onDelete: Restrict)
@@ -244,18 +290,18 @@ model SalesOrder {
 }
 
 model SalesOrderLine {
-  id                 String     @id @default(uuid()) @db.Uuid
-  tenantId           String     @db.Uuid
-  salesOrderId       String     @db.Uuid
-  skuId              String     @db.Uuid
-  quantity           Decimal    @db.Decimal(20, 6)
-  shippedQuantity    Decimal    @default(0) @db.Decimal(20, 6)
-  unitPriceNgn       Decimal    @db.Decimal(20, 2)
-  lineAmountNgn      Decimal    @db.Decimal(20, 2)
-  costSnapshotCny    Decimal    @db.Decimal(20, 6)
-  estimatedCostCny   Decimal    @db.Decimal(20, 2)
-  revenueCny         Decimal    @db.Decimal(20, 2)
-  estimatedProfitCny Decimal    @db.Decimal(20, 2)
+  id                 String  @id @default(uuid()) @db.Uuid
+  tenantId           String  @db.Uuid
+  salesOrderId       String  @db.Uuid
+  skuId              String  @db.Uuid
+  quantity           Decimal @db.Decimal(20, 6)
+  shippedQuantity    Decimal @default(0) @db.Decimal(20, 6)
+  unitPriceNgn       Decimal @db.Decimal(20, 2)
+  lineAmountNgn      Decimal @db.Decimal(20, 2)
+  costSnapshotCny    Decimal @db.Decimal(20, 6)
+  estimatedCostCny   Decimal @db.Decimal(20, 2)
+  revenueCny         Decimal @db.Decimal(20, 2)
+  estimatedProfitCny Decimal @db.Decimal(20, 2)
 
   tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   salesOrder    SalesOrder     @relation(fields: [salesOrderId], references: [id], onDelete: Cascade)
@@ -267,18 +313,18 @@ model SalesOrderLine {
 }
 
 model Receipt {
-  id                 String        @id @default(uuid()) @db.Uuid
-  tenantId           String        @db.Uuid
-  number             String
-  customerId         String        @db.Uuid
-  receiptDate        DateTime      @db.Date
-  exchangeRateId     String        @db.Uuid
+  id                  String        @id @default(uuid()) @db.Uuid
+  tenantId            String        @db.Uuid
+  number              String
+  customerId          String        @db.Uuid
+  receiptDate         DateTime      @db.Date
+  exchangeRateId      String        @db.Uuid
   receiptRateNgnToCny Decimal       @db.Decimal(20, 10)
-  amountNgn          Decimal       @db.Decimal(20, 2)
-  allocatedAmountNgn Decimal       @default(0) @db.Decimal(20, 2)
-  status             ReceiptStatus @default(OPEN)
-  createdById        String        @db.Uuid
-  createdAt          DateTime      @default(now())
+  amountNgn           Decimal       @db.Decimal(20, 2)
+  allocatedAmountNgn  Decimal       @default(0) @db.Decimal(20, 2)
+  status              ReceiptStatus @default(OPEN)
+  createdById         String        @db.Uuid
+  createdAt           DateTime      @default(now())
 
   tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   customer     Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
@@ -291,15 +337,15 @@ model Receipt {
 }
 
 model Allocation {
-  id                    String   @id @default(uuid()) @db.Uuid
-  tenantId              String   @db.Uuid
-  receiptId             String   @db.Uuid
-  salesOrderId          String   @db.Uuid
-  amountNgn             Decimal  @db.Decimal(20, 2)
-  amountCnyAtReceipt    Decimal  @db.Decimal(20, 2)
-  amountCnyAtOrder      Decimal  @db.Decimal(20, 2)
-  exchangeGainLossCny   Decimal  @db.Decimal(20, 2)
-  createdAt             DateTime @default(now())
+  id                  String   @id @default(uuid()) @db.Uuid
+  tenantId            String   @db.Uuid
+  receiptId           String   @db.Uuid
+  salesOrderId        String   @db.Uuid
+  amountNgn           Decimal  @db.Decimal(20, 2)
+  amountCnyAtReceipt  Decimal  @db.Decimal(20, 2)
+  amountCnyAtOrder    Decimal  @db.Decimal(20, 2)
+  exchangeGainLossCny Decimal  @db.Decimal(20, 2)
+  createdAt           DateTime @default(now())
 
   tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   receipt    Receipt    @relation(fields: [receiptId], references: [id], onDelete: Restrict)
@@ -310,32 +356,35 @@ model Allocation {
 }
 
 model Shipment {
-  id                 String         @id @default(uuid()) @db.Uuid
-  tenantId           String         @db.Uuid
-  number             String
-  salesOrderId       String         @db.Uuid
-  shipmentDate       DateTime       @db.Date
-  status             DocumentStatus @default(APPROVED)
-  manualOverride     Boolean        @default(false)
-  overrideReason     String?
-  customerName       String
-  customerContact    String
-  customerPhone      String
-  customerAddress    String
-  customerCountry    String
-  totalAmountNgn     Decimal        @db.Decimal(20, 2)
-  actualRevenueCny   Decimal        @db.Decimal(20, 2)
-  actualCostCny      Decimal        @db.Decimal(20, 2)
-  actualProfitCny    Decimal        @db.Decimal(20, 2)
-  createdById        String         @db.Uuid
-  createdAt          DateTime       @default(now())
+  id               String         @id @default(uuid()) @db.Uuid
+  tenantId         String         @db.Uuid
+  warehouseId      String         @db.Uuid
+  number           String
+  salesOrderId     String         @db.Uuid
+  shipmentDate     DateTime       @db.Date
+  status           DocumentStatus @default(APPROVED)
+  manualOverride   Boolean        @default(false)
+  overrideReason   String?
+  customerName     String
+  customerContact  String
+  customerPhone    String
+  customerAddress  String
+  customerCountry  String
+  totalAmountNgn   Decimal        @db.Decimal(20, 2)
+  actualRevenueCny Decimal        @db.Decimal(20, 2)
+  actualCostCny    Decimal        @db.Decimal(20, 2)
+  actualProfitCny  Decimal        @db.Decimal(20, 2)
+  createdById      String         @db.Uuid
+  createdAt        DateTime       @default(now())
 
   tenant     Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  warehouse  Warehouse      @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   salesOrder SalesOrder     @relation(fields: [salesOrderId], references: [id], onDelete: Restrict)
   lines      ShipmentLine[]
 
   @@unique([tenantId, number])
   @@index([tenantId, salesOrderId, shipmentDate])
+  @@index([tenantId, warehouseId])
 }
 
 model ShipmentLine {
@@ -365,6 +414,7 @@ model ShipmentLine {
 model InventoryMovement {
   id              String                @id @default(uuid()) @db.Uuid
   tenantId        String                @db.Uuid
+  warehouseId     String                @db.Uuid
   skuId           String                @db.Uuid
   type            InventoryMovementType
   quantity        Decimal               @db.Decimal(20, 6)
@@ -375,11 +425,13 @@ model InventoryMovement {
   occurredAt      DateTime              @default(now())
   createdAt       DateTime              @default(now())
 
-  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  sku    Product @relation(fields: [skuId], references: [id], onDelete: Restrict)
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  sku       Product   @relation(fields: [skuId], references: [id], onDelete: Restrict)
 
   @@index([tenantId, skuId, occurredAt])
   @@index([tenantId, referenceType, referenceId])
+  @@index([tenantId, warehouseId, skuId, occurredAt])
 }
 
 model ApprovalLog {

@@ -1,6 +1,6 @@
 import type { Role } from "./types";
 
-export type TenantPage = "dashboard" | "products" | "customers" | "purchases" | "sales-orders" | "receipts" | "shipments" | "inventory" | "exchange-rates" | "approvals" | "users" | "docs";
+export type TenantPage = "dashboard" | "products" | "warehouses" | "customers" | "purchases" | "sales-orders" | "receipts" | "shipments" | "inventory" | "exchange-rates" | "approvals" | "users" | "docs";
 
 const tenantRoles: Role[] = ["TENANT_ADMIN", "SALES", "WAREHOUSE", "FINANCE", "MANAGER"];
 const managerReadonly: Role[] = ["TENANT_ADMIN", "MANAGER"];
@@ -8,6 +8,7 @@ const managerReadonly: Role[] = ["TENANT_ADMIN", "MANAGER"];
 export const pageRoles: Record<TenantPage, Role[]> = {
   dashboard: tenantRoles,
   products: ["TENANT_ADMIN", "WAREHOUSE", "MANAGER"],
+  warehouses: ["TENANT_ADMIN", "WAREHOUSE", "MANAGER"],
   customers: ["TENANT_ADMIN", "SALES", "MANAGER"],
   purchases: ["TENANT_ADMIN", "WAREHOUSE", "MANAGER"],
   "sales-orders": ["TENANT_ADMIN", "SALES", "MANAGER"],
@@ -22,6 +23,7 @@ export const pageRoles: Record<TenantPage, Role[]> = {
 
 export const actionRoles = {
   products: ["TENANT_ADMIN", "WAREHOUSE"] as Role[],
+  warehouses: ["TENANT_ADMIN", "WAREHOUSE"] as Role[],
   customers: ["TENANT_ADMIN", "SALES"] as Role[],
   purchases: ["TENANT_ADMIN", "WAREHOUSE"] as Role[],
   orders: ["TENANT_ADMIN", "SALES"] as Role[],

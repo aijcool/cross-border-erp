@@ -5,6 +5,7 @@ import { requireAuth } from "@/lib/auth";
 import { body, json } from "@/lib/http";
 import { errorResponse } from "@/lib/errors";
 import { trimmed } from "@/lib/validation";
+import { DEFAULT_WAREHOUSE } from "@/lib/warehouses";
 
 const createSchema = z.object({
   name: trimmed,
@@ -25,7 +26,9 @@ export async function POST(request: Request) {
   try {
     await requireAuth(Role.SUPER_ADMIN);
     const input = await body(request, createSchema);
-    const tenant = await prisma.$transaction((tx) => tx.tenant.create({ data: input }));
+    const tenant = await prisma.$transaction((tx) => tx.tenant.create({
+      data: { ...input, warehouses: { create: DEFAULT_WAREHOUSE } },
+    }));
     return json(tenant, 201);
   } catch (error) {
     return errorResponse(error, request);

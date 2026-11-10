@@ -331,7 +331,7 @@
   .shipping-card h3 { display: flex; align-items: center; gap: 7px; margin-bottom: 10px; font-size: 12px; }
   .shipping-card p { color: #475467; font-size: 12px; line-height: 1.7; }
   .shipment-lines { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
-  .shipment-line { padding: 14px; display: grid; grid-template-columns: minmax(180px, 1.5fr) repeat(3, minmax(100px, .75fr)); gap: 14px; align-items: center; border-bottom: 1px solid var(--border); }
+  .shipment-line { padding: 14px; display: grid; grid-template-columns: minmax(180px, 1.5fr) repeat(4, minmax(100px, .75fr)); gap: 14px; align-items: center; border-bottom: 1px solid var(--border); }
   .shipment-line:last-child { border-bottom: 0; }
   .shipment-line .line-product strong { display: block; font-size: 12px; }
   .shipment-line .line-product span { color: var(--muted); font-size: 10px; }

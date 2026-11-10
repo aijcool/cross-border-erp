@@ -30,6 +30,31 @@ export interface ManagedUser {
   updatedAt: string;
 }
 
+export interface Warehouse {
+  id: string;
+  tenantId: string;
+  code: string;
+  name: string;
+  address: string;
+  country: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+  warehouseStocks?: WarehouseStock[];
+}
+
+export interface WarehouseStock {
+  id: string;
+  tenantId: string;
+  warehouseId: string;
+  skuId: string;
+  stockQuantity: string;
+  movingAverageCostCny: string;
+  createdAt: string;
+  updatedAt: string;
+  warehouse?: Warehouse;
+}
+
 export interface Product {
   id: string;
   tenantId: string;
@@ -88,6 +113,9 @@ export interface PurchaseLine {
 
 export interface Purchase {
   id: string;
+  tenantId: string;
+  warehouseId: string;
+  warehouse: Warehouse;
   number: string;
   supplier: string;
   receiptDate: string;
@@ -174,6 +202,9 @@ export interface ShipmentLine {
 
 export interface Shipment {
   id: string;
+  tenantId: string;
+  warehouseId: string;
+  warehouse: Warehouse;
   number: string;
   salesOrderId: string;
   shipmentDate: string;
@@ -196,6 +227,9 @@ export interface Shipment {
 
 export interface InventoryMovement {
   id: string;
+  tenantId: string;
+  warehouseId: string;
+  warehouse: Warehouse;
   skuId: string;
   type: "PURCHASE_IN" | "SHIPMENT_OUT";
   quantity: string;
@@ -208,7 +242,21 @@ export interface InventoryMovement {
 }
 
 export interface InventoryProduct extends Product {
+  warehouseStocks: WarehouseStock[];
   inventoryEntries: InventoryMovement[];
+}
+
+export interface ProductWarehouseStock {
+  warehouse: Warehouse;
+  stockQuantity: string;
+  movingAverageCostCny: string;
+  stockValueCny: string;
+}
+
+export interface ProductInventoryData {
+  product: Product;
+  warehouses: ProductWarehouseStock[];
+  movements: InventoryMovement[];
 }
 
 export interface ApprovalLog {

@@ -18,6 +18,51 @@ async function main() {
     create: { name: "Demo Trading Company", slug: "demo", status: "ACTIVE" },
   });
 
+  const migratedMain = await prisma.warehouse.findUnique({
+    where: { tenantId_code: { tenantId: tenant.id, code: "MAIN" } },
+  });
+  const existingNg01 = await prisma.warehouse.findUnique({
+    where: { tenantId_code: { tenantId: tenant.id, code: "NG-01" } },
+  });
+  if (migratedMain && !existingNg01) {
+    await prisma.warehouse.update({
+      where: { id: migratedMain.id },
+      data: {
+        code: "NG-01",
+        ...(migratedMain.name === "Default warehouse" ? { name: "尼日利亚销售点 1" } : {}),
+        ...(migratedMain.address === "Default warehouse" ? { address: "尼日利亚（详细地址待维护）" } : {}),
+      },
+    });
+  } else if (existingNg01) {
+    await prisma.warehouse.update({
+      where: { id: existingNg01.id },
+      data: {
+        ...(existingNg01.name === "Default warehouse" ? { name: "尼日利亚销售点 1" } : {}),
+        ...(existingNg01.address === "Default warehouse" ? { address: "尼日利亚（详细地址待维护）" } : {}),
+      },
+    });
+  }
+
+  const demoWarehouses = [
+    { code: "NG-01", name: "尼日利亚销售点 1" },
+    { code: "NG-02", name: "尼日利亚销售点 2" },
+    { code: "NG-03", name: "尼日利亚销售点 3" },
+    { code: "NG-04", name: "尼日利亚销售点 4" },
+  ];
+  for (const warehouse of demoWarehouses) {
+    await prisma.warehouse.upsert({
+      where: { tenantId_code: { tenantId: tenant.id, code: warehouse.code } },
+      update: {},
+      create: {
+        ...warehouse,
+        tenantId: tenant.id,
+        address: "尼日利亚（详细地址待维护）",
+        country: "Nigeria",
+        active: true,
+      },
+    });
+  }
+
   const [superHash, demoHash] = await Promise.all([
     bcrypt.hash(superPassword, 12),
     bcrypt.hash(demoPassword, 12),

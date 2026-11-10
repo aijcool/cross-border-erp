@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireTenant } from "@/lib/auth";
 import { json } from "@/lib/http";
-import { errorResponse } from "@/lib/errors";
+import { ApiError, errorResponse } from "@/lib/errors";
 
 export async function GET(request: Request) {
   try {
@@ -11,6 +11,12 @@ export async function GET(request: Request) {
     const params = new URL(request.url).searchParams;
     const skuId = params.get("skuId");
     if (skuId) z.string().uuid().parse(skuId);
+    const warehouseId = params.get("warehouseId");
+    if (warehouseId) {
+      z.string().uuid().parse(warehouseId);
+      const warehouse = await prisma.warehouse.findFirst({ where: { id: warehouseId, tenantId: auth.tenantId }, select: { id: true } });
+      if (!warehouse) throw new ApiError(404, "NOT_FOUND");
+    }
     const search = params.get("search")?.trim();
     const where: Prisma.ProductWhereInput = {
       tenantId: auth.tenantId,
@@ -20,7 +26,16 @@ export async function GET(request: Request) {
     return json(await prisma.product.findMany({
       where,
       include: {
-        inventoryEntries: { orderBy: { occurredAt: "desc" }, take: 50 },
+        warehouseStocks: {
+          where: { tenantId: auth.tenantId, ...(warehouseId ? { warehouseId } : {}) },
+          include: { warehouse: true },
+        },
+        inventoryEntries: {
+          where: { tenantId: auth.tenantId, ...(warehouseId ? { warehouseId } : {}) },
+          include: { warehouse: true },
+          orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
+          take: 50,
+        },
       },
       orderBy: { code: "asc" },
     }));

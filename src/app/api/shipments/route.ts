@@ -8,14 +8,17 @@ import { ApiError, errorResponse } from "@/lib/errors";
 import { positiveQuantity, trimmed } from "@/lib/validation";
 import { canShipQuantity, decimal, shipmentLineCalculation } from "@/lib/finance";
 import { createAutoApprovals, nextDocumentNumber } from "@/lib/documents";
+import { requireActiveWarehouse } from "@/lib/warehouses";
 
 const createSchema = z.object({
+  warehouseId: z.string().uuid(),
   salesOrderId: z.string().uuid(),
   manualOverride: z.boolean().default(false),
   overrideReason: z.string().trim().max(1000).optional(),
   lines: z.array(z.object({ salesOrderLineId: z.string().uuid(), quantity: positiveQuantity })).min(1).max(200),
 });
 const include = {
+  warehouse: true,
   salesOrder: { select: { id: true, number: true, customerId: true } },
   lines: { include: { sku: { select: { id: true, code: true, name: true, unit: true } } } },
 } satisfies Prisma.ShipmentInclude;
@@ -44,6 +47,7 @@ export async function POST(request: Request) {
     }
 
     const shipment = await prisma.$transaction(async (tx) => {
+      await requireActiveWarehouse(tx, auth.tenantId, input.warehouseId);
       const order = await tx.salesOrder.findFirst({
         where: { id: input.salesOrderId, tenantId: auth.tenantId },
         include: { customer: true, lines: true },
@@ -53,6 +57,7 @@ export async function POST(request: Request) {
       if (input.lines.some((line) => !orderLineMap.has(line.salesOrderLineId))) {
         throw new ApiError(422, "VALIDATION_ERROR");
       }
+      const requestedBySku = new Map<string, Decimal>();
       for (const line of input.lines) {
         const orderLine = orderLineMap.get(line.salesOrderLineId)!;
         if (!canShipQuantity({
@@ -65,27 +70,47 @@ export async function POST(request: Request) {
         })) {
           throw new ApiError(422, "SHIPMENT_LIMIT_EXCEEDED");
         }
+        requestedBySku.set(
+          orderLine.skuId,
+          (requestedBySku.get(orderLine.skuId) ?? new Decimal(0)).plus(line.quantity),
+        );
       }
 
-      const skuIds = input.lines.map((line) => orderLineMap.get(line.salesOrderLineId)!.skuId);
+      const skuIds = Array.from(requestedBySku.keys());
       const products = await tx.product.findMany({ where: { tenantId: auth.tenantId, id: { in: skuIds } } });
-      if (products.length !== new Set(skuIds).size) throw new ApiError(404, "NOT_FOUND");
+      if (products.length !== skuIds.length) throw new ApiError(404, "NOT_FOUND");
       const productMap = new Map(products.map((product) => [product.id, product]));
+      const warehouseStocks = await tx.warehouseStock.findMany({
+        where: { tenantId: auth.tenantId, warehouseId: input.warehouseId, skuId: { in: skuIds } },
+      });
+      const warehouseStockMap = new Map(warehouseStocks.map((stock) => [stock.skuId, stock]));
+      for (const [skuId, requested] of requestedBySku) {
+        const warehouseStock = warehouseStockMap.get(skuId);
+        const product = productMap.get(skuId)!;
+        if (!warehouseStock || decimal(warehouseStock.stockQuantity).lt(requested) || decimal(product.stockQuantity).lt(requested)) {
+          throw new ApiError(422, "INSUFFICIENT_STOCK");
+        }
+      }
+
       const shipmentDate = new Date();
       const number = await nextDocumentNumber(tx, auth.tenantId, DocumentKind.SHIPMENT, shipmentDate);
       const lines = input.lines.map((line) => {
         const orderLine = orderLineMap.get(line.salesOrderLineId)!;
-        const product = productMap.get(orderLine.skuId)!;
-        if (decimal(product.stockQuantity).lt(line.quantity)) throw new ApiError(422, "INSUFFICIENT_STOCK");
-        const calculation = shipmentLineCalculation(line.quantity, orderLine.unitPriceNgn, order.orderRateNgnToCny, product.movingAverageCostCny);
+        const warehouseStock = warehouseStockMap.get(orderLine.skuId)!;
+        const calculation = shipmentLineCalculation(
+          line.quantity,
+          orderLine.unitPriceNgn,
+          order.orderRateNgnToCny,
+          warehouseStock.movingAverageCostCny,
+        );
         return {
           tenantId: auth.tenantId,
           salesOrderLineId: orderLine.id,
-          skuId: product.id,
+          skuId: orderLine.skuId,
           quantity: line.quantity,
           unitPriceNgn: orderLine.unitPriceNgn,
           amountNgn: calculation.amountNgn.toFixed(2),
-          unitCostCny: product.movingAverageCostCny,
+          unitCostCny: warehouseStock.movingAverageCostCny,
           actualCostCny: calculation.actualCostCny.toFixed(2),
           actualRevenueCny: calculation.actualRevenueCny.toFixed(2),
           actualProfitCny: calculation.actualProfitCny.toFixed(2),
@@ -97,6 +122,7 @@ export async function POST(request: Request) {
       const created = await tx.shipment.create({
         data: {
           tenantId: auth.tenantId,
+          warehouseId: input.warehouseId,
           number,
           salesOrderId: order.id,
           shipmentDate,
@@ -118,13 +144,16 @@ export async function POST(request: Request) {
         include: { lines: true },
       });
 
+      const warehouseBalances = new Map(
+        warehouseStocks.map((stock) => [stock.skuId, decimal(stock.stockQuantity)]),
+      );
+      const productBalances = new Map(
+        products.map((product) => [product.id, decimal(product.stockQuantity)]),
+      );
       for (const line of created.lines) {
-        const product = productMap.get(line.skuId)!;
-        const newStock = decimal(product.stockQuantity).minus(line.quantity);
-        await tx.product.update({
-          where: { id: product.id, tenantId: auth.tenantId },
-          data: { stockQuantity: newStock.toFixed(6) },
-        });
+        const newWarehouseStock = warehouseBalances.get(line.skuId)!.minus(line.quantity);
+        warehouseBalances.set(line.skuId, newWarehouseStock);
+        productBalances.set(line.skuId, productBalances.get(line.skuId)!.minus(line.quantity));
         await tx.salesOrderLine.update({
           where: { id: line.salesOrderLineId, tenantId: auth.tenantId },
           data: { shippedQuantity: { increment: line.quantity } },
@@ -132,17 +161,35 @@ export async function POST(request: Request) {
         await tx.inventoryMovement.create({
           data: {
             tenantId: auth.tenantId,
+            warehouseId: input.warehouseId,
             skuId: line.skuId,
             type: InventoryMovementType.SHIPMENT_OUT,
             quantity: line.quantity.negated(),
             unitCostCny: line.unitCostCny,
-            balanceQuantity: newStock.toFixed(6),
+            balanceQuantity: newWarehouseStock.toFixed(6),
             referenceType: ApprovalDocumentType.SHIPMENT,
             referenceId: created.id,
             occurredAt: shipmentDate,
           },
         });
       }
+      for (const skuId of skuIds) {
+        await tx.warehouseStock.update({
+          where: {
+            tenantId_warehouseId_skuId: {
+              tenantId: auth.tenantId,
+              warehouseId: input.warehouseId,
+              skuId,
+            },
+          },
+          data: { stockQuantity: warehouseBalances.get(skuId)!.toFixed(6) },
+        });
+        await tx.product.update({
+          where: { id: skuId, tenantId: auth.tenantId },
+          data: { stockQuantity: productBalances.get(skuId)!.toFixed(6) },
+        });
+      }
+
       const allLines = await tx.salesOrderLine.findMany({ where: { salesOrderId: order.id, tenantId: auth.tenantId } });
       const status = allLines.every((line) => decimal(line.shippedQuantity).gte(line.quantity))
         ? DocumentStatus.SHIPPED

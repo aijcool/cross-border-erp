@@ -1,18 +1,19 @@
 "use client";
 
 import { useDeferredValue, useState, type FormEvent } from "react";
-import { Pencil, Plus, Power } from "lucide-react";
-import { api, errorText, useApi } from "@/components/api";
+import { ArrowDownLeft, ArrowUpRight, Pencil, Power, Warehouse } from "lucide-react";
+import { api, errorText, numberValue, useApi } from "@/components/api";
 import { useSession } from "@/components/app-shell";
 import { can, actionRoles } from "@/components/rbac";
-import type { Product } from "@/components/types";
+import type { Product, ProductInventoryData } from "@/components/types";
 import { ActiveBadge, Button, CreateButton, DataTable, Field, FormGrid, Modal, PageHeader, Panel, SearchInput, Toolbar, useToast } from "@/components/ui";
 import { useI18n } from "@/i18n/context";
+import type { MessageKey } from "@/i18n/zh";
 
 const blank = { code: "", name: "", spec: "", packaging: "", color: "", unit: "", active: true };
 
 export default function ProductsPage() {
-  const { t, formatNumber, formatMoney } = useI18n();
+  const { t, formatNumber, formatMoney, formatDate } = useI18n();
   const user = useSession();
   const { show } = useToast();
   const [search, setSearch] = useState("");
@@ -23,6 +24,8 @@ export default function ProductsPage() {
   const [form, setForm] = useState(blank);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
+  const [inventoryProduct, setInventoryProduct] = useState<Product | null>(null);
+  const productInventory = useApi<ProductInventoryData>(inventoryProduct ? `/api/products/${inventoryProduct.id}/inventory` : null);
   const editable = can(user.role, actionRoles.products);
 
   const openCreate = () => { setEditing(null); setForm(blank); setFormError(""); setOpen(true); };
@@ -58,7 +61,7 @@ export default function ProductsPage() {
         { key: "stock", header: t("stockQuantity"), className: "numeric", render: (row) => <strong>{formatNumber(row.stockQuantity)}</strong> },
         { key: "cost", header: t("movingAverageCost"), className: "numeric", render: (row) => formatMoney(row.movingAverageCostCny) },
         { key: "status", header: t("status"), render: (row) => <ActiveBadge active={row.active} /> },
-        ...(editable ? [{ key: "actions", header: t("actions"), className: "cell-actions", render: (row: Product) => <><Button variant="ghost" size="sm" onClick={() => openEdit(row)}><Pencil size={14} />{t("edit")}</Button><Button variant="ghost" size="sm" onClick={() => toggle(row)}><Power size={14} />{row.active ? t("disable") : t("enable")}</Button></> }] : []),
+        { key: "actions", header: t("actions"), className: "cell-actions", render: (row) => <><Button variant="ghost" size="sm" onClick={() => setInventoryProduct(row)}><Warehouse size={14} />{t("warehouseInventory")}</Button>{editable && <><Button variant="ghost" size="sm" onClick={() => openEdit(row)}><Pencil size={14} />{t("edit")}</Button><Button variant="ghost" size="sm" onClick={() => toggle(row)}><Power size={14} />{row.active ? t("disable") : t("enable")}</Button></>}</> },
       ]} />
     </Panel>
     <Modal open={open} onClose={() => setOpen(false)} title={editing ? t("editProduct") : t("newProduct")} size="lg" footer={<><Button variant="secondary" onClick={() => setOpen(false)}>{t("cancel")}</Button><Button loading={saving} onClick={save}>{saving ? t("saving") : t("save")}</Button></>}>
@@ -74,6 +77,29 @@ export default function ProductsPage() {
         <label className="checkbox-row"><input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />{t("active")}</label>
         {formError && <div className="form-error">{formError}</div>}
       </form>
+    </Modal>
+    <Modal open={Boolean(inventoryProduct)} onClose={() => setInventoryProduct(null)} title={t("warehouseInventory")} subtitle={inventoryProduct ? `${inventoryProduct.code} · ${inventoryProduct.name}` : undefined} size="xl">
+      {productInventory.data && <div className="allocation-summary">
+        <div className="mini-stat"><span>{t("skuCode")}</span><strong className="mono">{productInventory.data.product.code}</strong></div>
+        <div className="mini-stat"><span>{t("totalUnits")}</span><strong>{formatNumber(productInventory.data.product.stockQuantity)} {productInventory.data.product.unit}</strong></div>
+        <div className="mini-stat"><span>{t("inventoryValue")}</span><strong>{formatMoney(productInventory.data.warehouses.reduce((sum, stock) => sum + numberValue(stock.stockValueCny), 0))}</strong></div>
+      </div>}
+      <DataTable data={productInventory.data?.warehouses ?? null} loading={productInventory.loading} error={productInventory.error} onRetry={productInventory.reload} rowKey={(row) => row.warehouse.id} emptyTitle={t("noActiveWarehouses")} emptyDescription={t("noWarehousesDescription")} columns={[
+        { key: "name", header: t("warehouseName"), render: (row) => <strong>{row.warehouse.name}</strong> },
+        { key: "code", header: t("warehouseCode"), render: (row) => <span className="mono">{row.warehouse.code}</span> },
+        { key: "address", header: t("detailedAddress"), render: (row) => <><span>{row.warehouse.address}</span><span className="cell-subtitle">{row.warehouse.country}</span></> },
+        { key: "stock", header: t("stockQuantity"), className: "numeric", render: (row) => <strong>{formatNumber(row.stockQuantity)} {productInventory.data?.product.unit}</strong> },
+        { key: "cost", header: t("movingAverageCost"), className: "numeric", render: (row) => formatMoney(row.movingAverageCostCny) },
+        { key: "value", header: t("inventoryValue"), className: "numeric", render: (row) => <strong>{formatMoney(row.stockValueCny)}</strong> },
+      ]} />
+      <h3 className="detail-section-title">{t("recentInventoryMovements")}</h3>
+      <DataTable data={productInventory.error ? [] : productInventory.data?.movements ?? null} loading={productInventory.loading} rowKey={(row) => row.id} emptyTitle={t("noInventoryMovements")} emptyDescription={t("noInventoryMovementsDescription")} columns={[
+        { key: "warehouse", header: t("warehouse"), render: (row) => <><strong>{row.warehouse.name}</strong><span className="cell-subtitle mono">{row.warehouse.code}</span></> },
+        { key: "type", header: t("movementType"), render: (row) => <span className={`badge ${row.type === "PURCHASE_IN" ? "badge-success" : "badge-indigo"}`}>{row.type === "PURCHASE_IN" ? <ArrowDownLeft size={12} /> : <ArrowUpRight size={12} />}{t(`movement_${row.type}` as MessageKey)}</span> },
+        { key: "quantity", header: t("movementQuantity"), className: "numeric", render: (row) => <strong className={numberValue(row.quantity) >= 0 ? "positive" : "negative"}>{numberValue(row.quantity) > 0 ? "+" : ""}{formatNumber(row.quantity)}</strong> },
+        { key: "date", header: t("occurredAt"), render: (row) => formatDate(row.occurredAt, true) },
+        { key: "balance", header: t("balanceQuantity"), className: "numeric", render: (row) => <strong>{formatNumber(row.balanceQuantity)} {productInventory.data?.product.unit}</strong> },
+      ]} />
     </Modal>
   </>;
 }

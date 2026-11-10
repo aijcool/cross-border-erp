@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
-import { ArrowLeftRight, BadgeDollarSign, Boxes, Building2, CheckCircle2, ChevronLeft, ClipboardCheck, FileInput, Gauge, GraduationCap, Languages, LogOut, Menu, PackageSearch, PanelLeftClose, ReceiptText, ShieldCheck, ShoppingCart, Truck, Users, UsersRound, X, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, BadgeDollarSign, Boxes, Building2, CheckCircle2, ChevronLeft, ClipboardCheck, FileInput, Gauge, GraduationCap, Languages, LogOut, Menu, PackageSearch, PanelLeftClose, ReceiptText, ShieldCheck, ShoppingCart, Truck, Users, UsersRound, Warehouse, X, type LucideIcon } from "lucide-react";
 import { useI18n } from "@/i18n/context";
 import type { MessageKey } from "@/i18n/zh";
 import { api, useApi } from "./api";
@@ -18,6 +18,7 @@ const navigation: NavItem[] = [
   { page: "sales-orders", label: "navSalesOrders", icon: ShoppingCart, group: "navOperations", roles: pageRoles["sales-orders"] },
   { page: "customers", label: "navCustomers", icon: UsersRound, group: "navOperations", roles: pageRoles.customers },
   { page: "products", label: "navProducts", icon: Boxes, group: "navOperations", roles: pageRoles.products },
+  { page: "warehouses", label: "navWarehouses", icon: Warehouse, group: "navOperations", roles: pageRoles.warehouses },
   { page: "purchases", label: "navPurchases", icon: FileInput, group: "navOperations", roles: pageRoles.purchases },
   { page: "inventory", label: "navInventory", icon: PackageSearch, group: "navOperations", roles: pageRoles.inventory },
   { page: "shipments", label: "navShipments", icon: Truck, group: "navOperations", roles: pageRoles.shipments },
